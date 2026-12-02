@@ -5,148 +5,49 @@ name: BoostSecurity SCA
 namespace: boostsecurityio/boost-sca
 scan_types:
   - sca
-  - license
+
+# boost-sca (https://github.com/FranckBoostOrg/universal_sca) analyzes every
+# lockfile and manifest, generates the lockfiles that are missing, runs trivy
+# and osv-scanner as internal engines, and hands each engine's output to the
+# converter that already processes it (boost-scanner-trivy for trivy-fs,
+# boost-converter-sca for osv-scanner). See README.md.
 
 config:
   require_full_repo: true
   support_diff_scan: true
-  include_files:
-    # C/C++ https://trivy.dev/v0.61/docs/coverage/language/c/
-    - conan.lock
-    # Dart https://trivy.dev/v0.61/docs/coverage/language/dart/
-    - pubspec.lock
-    # Dotnet https://trivy.dev/v0.61/docs/coverage/language/dotnet/
-    - "*.deps.json"
-    - packages.config
-    - "*Packages.props"
-    - packages.lock.json
-    # Elixir https://trivy.dev/v0.61/docs/coverage/language/elixir/
-    - mix.lock
-    # Go https://trivy.dev/v0.61/docs/coverage/language/golang/
-    - go.mod
-    # Java https://trivy.dev/v0.61/docs/coverage/language/java/
-    - "*gradle.lockfile"
-    - pom.xml
-    - "*.sbt.lock"
-    # NodeJs https://trivy.dev/v0.61/docs/coverage/language/nodejs/
-    - package-lock.json
-    - yarn.lock
-    - pnpm-lock.yaml
-    # Php https://trivy.dev/v0.61/docs/coverage/language/php/
-    - composer.lock
-    - installed.json
-    # Python https://trivy.dev/v0.61/docs/coverage/language/python/
-    - Pipfile.lock
-    - requirements.txt
-    - poetry.lock
-    - uv.lock
-    # Ruby https://trivy.dev/v0.61/docs/coverage/language/ruby/
-    - Gemfile.lock
-    - .gemspec
-    # RUST https://trivy.dev/v0.61/docs/coverage/language/rust/
-    - Cargo.lock
-    # Swift https://trivy.dev/v0.61/docs/coverage/language/swift/
-    - Package.resolved
-    - Podfile.lock
-    # Julia https://trivy.dev/v0.61/docs/coverage/language/julia/
-    - Manifest.toml
+  # From boost-sca's internal/detect.Formats (the single source of truth).
+  include_files: [conan.lock, pubspec.lock, "*.deps.json", packages.config, "*Packages.props",
+    packages.lock.json, "*.csproj", mix.lock, mix.exs, go.mod, "*gradle.lockfile",
+    verification-metadata.xml, build.gradle, build.gradle.kts, settings.gradle, settings.gradle.kts,
+    pom.xml, "*.sbt.lock", build.sbt, package.json, package-lock.json, npm-shrinkwrap.json,
+    yarn.lock, pnpm-lock.yaml, bun.lock, bun.lockb, composer.json, composer.lock, installed.json,
+    pyproject.toml, Pipfile.lock, poetry.lock, uv.lock, pdm.lock, pylock.toml, "pylock.*.toml",
+    "*requirements*.txt", Gemfile, Gemfile.lock, gems.locked, .gemspec, "*.gemspec", Cargo.toml,
+    Cargo.lock, Package.swift, Package.resolved, Podfile.lock, Manifest.toml, renv.lock,
+    stack.yaml.lock, cabal.project.freeze, conanfile.txt, conanfile.py, conan.lock,
+    environment.yml, environment.yaml, conda-lock.yml, pixi.lock, "*maven_install.json",
+    MODULE.bazel, "*.lock", pnpm-workspace.yaml, lerna.json, rush.json, .yarnrc.yml,
+    ".npmrc", ".boost/**"]
 
 setup:
-  - name: Utility scripts
+  - name: boost-sca scripts
     run: |
-      mkdir -p $SETUP_PATH/pre-scan-checks/
-      cp $REGISTRY_PATH/scanners/boostsecurityio/trivy-fs/prescan_checks.sh $SETUP_PATH/pre-scan-checks/trivy
-  - name: download trivy
-    environment:
-      VERSION: 0.69.2
-      LINUX_X86_64_SHA: 65b5755bbc851699be0286b453b51c3b1f139a8c1ce731f444210eeaf9a1aa61
-      LINUX_ARM64_SHA: 524e496954c761ce5cd9c92baf2f7c2180958015bc25edad31570e102592a37c
-      MACOS_ARM64_SHA: 28243bee903a5e00fe9074baeb9e57c51ae05514261a53da66ef7f2cc0b352f9
-    run: |
-      BINARY_URL="https://assets.build.boostsecurity.io/scanners/trivy/trivy-${VERSION}"
-      ARCH=$(uname -m)
-
-      case "$(uname -sm)" in
-        "Linux x86_64")
-          BINARY_URL="${BINARY_URL}/linux/amd64/trivy.gz"
-          SHA="${LINUX_X86_64_SHA} trivy.gz"
-          ;;
-        "Linux aarch64")
-          BINARY_URL="${BINARY_URL}/linux/arm64/trivy.gz"
-          SHA="${LINUX_ARM64_SHA} trivy.gz"
-          ;;
-        "Darwin arm64")
-          BINARY_URL="${BINARY_URL}/darwin/arm64/trivy.gz"
-          SHA="${MACOS_ARM64_SHA} trivy.gz"
-          ;;
-        *)
-          echo "Unsupported machine: ${OPTARG}"
-          exit 1
-          ;;
-      esac
-
-      curl -o trivy.gz -fsSL "${BINARY_URL}"
-      echo "${SHA}" | sha256sum --check
-
-      gunzip trivy.gz
-      chmod +x trivy
+      mkdir -p $SETUP_PATH/boost-sca
+      cp $REGISTRY_MODULE_PATH/scan.sh $REGISTRY_MODULE_PATH/post-process.sh $SETUP_PATH/boost-sca/
 
 steps:
-  - run: $SETUP_PATH/pre-scan-checks/trivy
   - scan:
       command:
+        # Image references live on the steps: the CLI replaces a module-level
+        # environment with REGISTRY_PATH / REGISTRY_MODULE_PATH.
         environment:
-          NO_COLOR: "true"
-          TRIVY_ADDITIONAL_ARGS: ${TRIVY_ADDITIONAL_ARGS---ignore-unfixed}
-          TRIVY_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2
-          TRIVY_JAVA_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-java-db:1,ghcr.io/aquasecurity/trivy-java-db:1
-        run: |
-          set +e
-          LOG=$(mktemp)
-          $SETUP_PATH/trivy fs --cache-dir=/tmp/trivy/ \
-                               --debug \
-                               --format=json \
-                               --output=trivy-report.json \
-                               --license-full \
-                               --no-progress \
-                               --scanners vuln \
-                               --skip-version-check \
-                               . 2>"$LOG"
-          ec=$?
-          if [ "$ec" -eq 0 ]; then
-            $SETUP_PATH/trivy convert --quiet --format cyclonedx trivy-report.json 2>>"$LOG"
-            ec=$?
-          fi
-          # --debug is for trivy's failed-fetch records: keep those and the first DEBUG
-          # record (the post-processor's proof fetches were measured), drop other DEBUG.
-          # An indented line belongs to the record above it.
-          awk -F '\t' '!/^[ \t]/ { keep = $2 != "DEBUG" || !seen++ || /Failed to fetch/ } keep' \
-            "$LOG" >"$LOG.kept" && mv "$LOG.kept" "$LOG"
-          # trivy's logs carry the "no language files" signal AND its fatal errors;
-          # both readers consume a different stream, so emit the logs to each:
-          cat "$LOG"      # stdout: the post-processor reads the "no language files" count here
-          cat "$LOG" >&2  # stderr: the CLI's failure telemetry only reads stderr, so errors surface
-          rm -f "$LOG" "$LOG.kept"
-          exit "$ec"
-      format: cyclonedx
+          BOOST_SCA_IMAGE: ghcr.io/franckboostorg/boost-sca:sha-4bb8d1e-full@sha256:33ec5a9db0c03f51bd3e79157ea1417df20a9cc1f1bc83cc49aa0569b90ddd95
+        run: sh $SETUP_PATH/boost-sca/scan.sh
+      format: sarif
       post-processor:
-        docker:
-          image: public.ecr.aws/boostsecurityio/boost-scanner-trivy-sbom:385532b@sha256:b56ef7f688074c8b6e8c2996f6626a641973f2b7bb1ff70143474db9cc900d7f
-          command: process
-          # not /app: srcdir is bind-mounted at workdir and the image lives under /app
-          workdir: /scan
-          environment:
-            PYTHONIOENCODING: utf-8
-
-enrichment:
-  enable_on_diff_scan: false
-  docker:
-    image: public.ecr.aws/boostsecurityio/boost-scanner-trivy-sbom:385532b@sha256:b56ef7f688074c8b6e8c2996f6626a641973f2b7bb1ff70143474db9cc900d7f
-    command: reachability
-    # not /app: srcdir is bind-mounted at workdir and the image lives under /app
-    workdir: /scan
-    environment:
-      PYTHONIOENCODING: utf-8
-      BOOST_SCA_REACHABILITY: ${BOOST_SCA_REACHABILITY:-false}
-      BOOST_SCA_THREATRANK_URL: https://assets.build.boostsecurity.io/scanners/threatrank/threatrank-1.0.7/linux/amd64/threatrank.tar.gz
-      BOOST_SCA_THREATRANK_SHA256: 47e4fd65efec397d963c87e3313e46fad3601b46e65c16a11c8320d39040c5c8
+        environment:
+          BOOST_SCA_IMAGE: ghcr.io/franckboostorg/boost-sca:sha-4bb8d1e-full@sha256:33ec5a9db0c03f51bd3e79157ea1417df20a9cc1f1bc83cc49aa0569b90ddd95
+          # The converters trivy-fs and osv-scanner use (same digests).
+          BOOST_SCA_TRIVY_CONVERTER: public.ecr.aws/boostsecurityio/boost-scanner-trivy:dfef1e1@sha256:171cfb172f386e60ed3c49eb563a18dd0681191aba46ce18407889f38de98c34
+          BOOST_SCA_OSV_CONVERTER: ghcr.io/boostsecurityio/scanner-publishing/boost-converter-sca:0006182@sha256:355688481b8a830c1b8b72b3558f5bb728570310651dbd3568aa847499199592
+        run: sh $SETUP_PATH/boost-sca/post-process.sh
