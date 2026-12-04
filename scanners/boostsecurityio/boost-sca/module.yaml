@@ -5,12 +5,16 @@ name: BoostSecurity SCA
 namespace: boostsecurityio/boost-sca
 scan_types:
   - sca
+  - license
 
 # boost-sca (https://github.com/FranckBoostOrg/universal_sca) analyzes every
 # lockfile and manifest, generates the lockfiles that are missing, runs trivy
-# and osv-scanner as internal engines, and hands each engine's output to the
-# converter that already processes it (boost-scanner-trivy for trivy-fs,
-# boost-converter-sca for osv-scanner). See README.md.
+# and osv-scanner as internal engines and prints one CycloneDX SBOM, which the
+# CLI uploads as before (sbom-inventory: CVE, license, EOL, maturity and
+# typosquat findings). The SBOM is post-processed inside the image by a Go port
+# of boost-scanner-trivy-sbom's `process` (relationships, ecosystem and
+# fetch notes, errors), extended with osv-scanner's components and the scan's
+# completeness. See README.md.
 
 config:
   require_full_repo: true
@@ -33,21 +37,29 @@ setup:
   - name: boost-sca scripts
     run: |
       mkdir -p $SETUP_PATH/boost-sca
-      cp $REGISTRY_MODULE_PATH/scan.sh $REGISTRY_MODULE_PATH/post-process.sh $SETUP_PATH/boost-sca/
+      cp $REGISTRY_MODULE_PATH/scan.sh $SETUP_PATH/boost-sca/
 
 steps:
   - scan:
       command:
-        # Image references live on the steps: the CLI replaces a module-level
+        # The image reference lives on the step: the CLI replaces a module-level
         # environment with REGISTRY_PATH / REGISTRY_MODULE_PATH.
         environment:
           BOOST_SCA_IMAGE: ghcr.io/franckboostorg/boost-sca:sha-d91a759-full@sha256:0914c0aeb4f9e4a9cf48209334dd0a54501fb9ccf29b01d58a61f443a7bc0c52
         run: sh $SETUP_PATH/boost-sca/scan.sh
-      format: sarif
-      post-processor:
-        environment:
-          BOOST_SCA_IMAGE: ghcr.io/franckboostorg/boost-sca:sha-d91a759-full@sha256:0914c0aeb4f9e4a9cf48209334dd0a54501fb9ccf29b01d58a61f443a7bc0c52
-          # The converters trivy-fs and osv-scanner use (same digests).
-          BOOST_SCA_TRIVY_CONVERTER: public.ecr.aws/boostsecurityio/boost-scanner-trivy:dfef1e1@sha256:171cfb172f386e60ed3c49eb563a18dd0681191aba46ce18407889f38de98c34
-          BOOST_SCA_OSV_CONVERTER: ghcr.io/boostsecurityio/scanner-publishing/boost-converter-sca:0006182@sha256:355688481b8a830c1b8b72b3558f5bb728570310651dbd3568aa847499199592
-        run: sh $SETUP_PATH/boost-sca/post-process.sh
+      format: cyclonedx
+
+enrichment:
+  enable_on_diff_scan: false
+  docker:
+    # unchanged: reachability reads /scan/trivy-report.json, which boost-sca
+    # leaves in the scan root with its targets mapped to the original files.
+    image: public.ecr.aws/boostsecurityio/boost-scanner-trivy-sbom:385532b@sha256:b56ef7f688074c8b6e8c2996f6626a641973f2b7bb1ff70143474db9cc900d7f
+    command: reachability
+    # not /app: srcdir is bind-mounted at workdir and the image lives under /app
+    workdir: /scan
+    environment:
+      PYTHONIOENCODING: utf-8
+      BOOST_SCA_REACHABILITY: ${BOOST_SCA_REACHABILITY:-false}
+      BOOST_SCA_THREATRANK_URL: https://assets.build.boostsecurity.io/scanners/threatrank/threatrank-1.0.7/linux/amd64/threatrank.tar.gz
+      BOOST_SCA_THREATRANK_SHA256: 47e4fd65efec397d963c87e3313e46fad3601b46e65c16a11c8320d39040c5c8

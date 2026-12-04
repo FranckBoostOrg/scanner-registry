@@ -1,5 +1,3 @@
-# The converters emit SCA CVE results, as for trivy-fs and osv-scanner.
-# (Today's boost-sca imports sbom-sca and oss-license: those rules are minted by
-# sbom-inventory from the CycloneDX SBOM, which this SARIF module does not upload.)
 import:
-  - boostsecurityio/sca-cve
+  - boostsecurityio/sbom-sca
+  - boostsecurityio/oss-license

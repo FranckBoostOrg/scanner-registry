@@ -7,13 +7,14 @@ That README describes the pre-scan analyzer, the lockfile generation and the eng
 
 | Step | What runs |
 |---|---|
-| setup | copies `scan.sh` and `post-process.sh` to `$SETUP_PATH/boost-sca` |
-| scan (`run:`) | `scan.sh`: `docker run` of the boost-sca image on the scan directory, with a persistent host cache mounted at `/cache`. It prints an envelope of trivy's and osv-scanner's native outputs |
-| post-processor (`run:`) | `post-process.sh`: trivy output → `boost-scanner-trivy process` (as `trivy-fs`), osv-scanner output → `boost-converter-sca process --scanner osv` (as `osv-scanner`), then `boost-sca postprocess merge` → one SARIF log |
+| setup | copies `scan.sh` to `$SETUP_PATH/boost-sca` |
+| scan (`run:`, `format: cyclonedx`) | `scan.sh`: `docker run` of the boost-sca image on the scan directory, with a persistent host cache mounted at `/cache`. It prints one CycloneDX SBOM (trivy and osv-scanner merged), post-processed inside the image by a Go port of `boost-scanner-trivy-sbom process` |
+| enrichment | unchanged: `boost-scanner-trivy-sbom reachability`, which reads `trivy-report.json` (left in the scan root, targets mapped to the original files) |
 
-The SARIF log carries:
+The CLI uploads the SBOM to sbom-inventory as before: CVE, `oss-license`, end-of-life, low-maturity and typosquat findings (`rules.yaml` imports `sbom-sca` and `oss-license`).
+The SBOM's metadata carries, besides today's notes:
 - `boost:note:scan_status` (`complete` or `partial - incomplete`), `boost:note:engines`, `boost:note:prepare_*` and `boost:note:scan_incomplete_files`;
-- one `partial - incomplete` notification per incomplete file, in an invocation with `executionSuccessful: true`.
+- `boost:note:ecosystem_<eco>_fetch_throttled_packages` when Maven Central throttled trivy.
 
 ## Configuration
 
@@ -40,7 +41,7 @@ A diff scan's head and base share it, and so do later jobs on a persistent runne
 
 ## Differences from the previous boost-sca
 
-- **Format:** SARIF CVE findings (`rules.yaml` imports `boostsecurityio/sca-cve`, as `trivy-fs` and `osv-scanner` do), instead of a CycloneDX SBOM.
-- **What is lost:** the sbom-inventory findings: `oss-license`, end-of-life, low-maturity and typosquat.
-- **Reachability:** the ThreatRank enrichment step is gone, because it rewrote CycloneDX.
+- **Same contract:** same id, `format: cyclonedx`, same rules and reachability enrichment.
+- **Coverage:** manifests without lockfiles are resolved (pip, Maven, Gradle, npm, cargo, composer, bundler, uv, conan, conda), and osv-scanner covers what trivy does not.
+- **Completeness:** `boost:note:scan_status` says when a file could not be fully scanned, and why.
 - **Requirements:** the runner needs a local docker, because `scan.sh` bind-mounts the source and the cache.

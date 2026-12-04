@@ -1,7 +1,8 @@
 #!/bin/sh
 # boostsecurityio/boost-sca scan step: runs the boost-sca image on the scan
-# directory and prints the envelope of the engines' native outputs, which
-# post-process.sh hands to the official converters.
+# directory and prints the post-processed CycloneDX SBOM (stdout); the engines'
+# logs go to stderr. trivy-report.json is left in the scan directory, with its
+# targets mapped to the original files, for the reachability enrichment.
 #
 # Caches. The scanner CLI mounts nothing that outlives a scan: each ref is a
 # git worktree in a TemporaryDirectory("boost-cli") removed when the CLI
@@ -43,4 +44,4 @@ exec docker run --rm \
   -e TRIVY_ADDITIONAL_ARGS \
   -e PIP_INDEX_URL \
   -e PIP_EXTRA_INDEX_URL \
-  "$IMAGE" scan --format engines /scan
+  "$IMAGE" scan --format cyclonedx /scan
