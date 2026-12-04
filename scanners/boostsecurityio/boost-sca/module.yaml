@@ -41,12 +41,12 @@ steps:
         # Image references live on the steps: the CLI replaces a module-level
         # environment with REGISTRY_PATH / REGISTRY_MODULE_PATH.
         environment:
-          BOOST_SCA_IMAGE: ghcr.io/franckboostorg/boost-sca:sha-4bb8d1e-full@sha256:33ec5a9db0c03f51bd3e79157ea1417df20a9cc1f1bc83cc49aa0569b90ddd95
+          BOOST_SCA_IMAGE: ghcr.io/franckboostorg/boost-sca:sha-d91a759-full@sha256:0914c0aeb4f9e4a9cf48209334dd0a54501fb9ccf29b01d58a61f443a7bc0c52
         run: sh $SETUP_PATH/boost-sca/scan.sh
       format: sarif
       post-processor:
         environment:
-          BOOST_SCA_IMAGE: ghcr.io/franckboostorg/boost-sca:sha-4bb8d1e-full@sha256:33ec5a9db0c03f51bd3e79157ea1417df20a9cc1f1bc83cc49aa0569b90ddd95
+          BOOST_SCA_IMAGE: ghcr.io/franckboostorg/boost-sca:sha-d91a759-full@sha256:0914c0aeb4f9e4a9cf48209334dd0a54501fb9ccf29b01d58a61f443a7bc0c52
           # The converters trivy-fs and osv-scanner use (same digests).
           BOOST_SCA_TRIVY_CONVERTER: public.ecr.aws/boostsecurityio/boost-scanner-trivy:dfef1e1@sha256:171cfb172f386e60ed3c49eb563a18dd0681191aba46ce18407889f38de98c34
           BOOST_SCA_OSV_CONVERTER: ghcr.io/boostsecurityio/scanner-publishing/boost-converter-sca:0006182@sha256:355688481b8a830c1b8b72b3558f5bb728570310651dbd3568aa847499199592
